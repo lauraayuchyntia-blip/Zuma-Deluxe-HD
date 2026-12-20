@@ -1,5 +1,8 @@
 #include "platform/Platform.h"
 #include "Application.h"
+#ifdef ZUMA_TOUCH_CONTROLS
+#include "platform/TouchControls.h"
+#endif
 
 #include "global/Consts.h"
 #include "global/Engine.h"
@@ -76,6 +79,12 @@ static void ApplicationZuma_HandleEvents(App *app) {
 
   SDL_Event e;
   while (SDL_PollEvent(&e) != 0) {
+#ifdef ZUMA_TOUCH_CONTROLS
+    {
+      int tc = TouchControls_HandleEvent(&e);
+      if (tc) app->mouseClicked = tc;
+    }
+#endif
     switch (e.type) {
     case SDL_QUIT:
       exit(0);
@@ -98,6 +107,10 @@ static void ApplicationZuma_HandleEvents(App *app) {
 static void ApplicationZuma_Update(LevelMgr *levelMgr, Engine *engine, App *app) {
   SDL_RenderClear(engine->render);
 
+#ifdef ZUMA_TOUCH_CONTROLS
+  TouchControls_SetActive(engine->render, !app->inMenu);
+#endif
+
   if (app->inMenu) {
     MenuMgr_Update(engine, &app->menuMgr);
 
@@ -115,6 +128,9 @@ static void ApplicationZuma_Update(LevelMgr *levelMgr, Engine *engine, App *app)
     }
 
     Game_Draw(levelMgr, engine, &app->game);
+#ifdef ZUMA_TOUCH_CONTROLS
+    TouchControls_Draw(engine->render);
+#endif
   }
 
   SDL_RenderPresent(engine->render);

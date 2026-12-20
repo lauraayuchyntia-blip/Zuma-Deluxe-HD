@@ -1,4 +1,7 @@
 #include "../platform/Platform.h"
+#ifdef ZUMA_TOUCH_CONTROLS
+#include "../platform/TouchControls.h"
+#endif
 #include "Engine.h"
 #include "SDL_log.h"
 #include "SDL_pixels.h"
@@ -639,16 +642,21 @@ void Engine_UpdateMusicVolume(Engine *engine) {
 /* ==== Misc ==== */
 
 void Engine_GetMousePos(Engine *engine, int* mx, int* my) {
-    int wWidth, wHeight;
-    int _mx, _my;
+#ifdef ZUMA_TOUCH_CONTROLS
+    if (TouchControls_IsActive()) {
+        TouchControls_GetCursor(mx, my);
+        return;
+    }
+#endif
+    int wx, wy;
+    float lx, ly;
 
-    SDL_GetMouseState(&_mx, & _my);
-    SDL_GetWindowSize(engine->win, &wWidth, &wHeight);
-    _mx /= wWidth / WINDOW_WIDTH;
-    _my /= wHeight / WINDOW_HEIGHT;
+    SDL_GetMouseState(&wx, &wy);
+    /* window pixels -> 1280x720 logical coords (handles scaling + letterbox) */
+    SDL_RenderWindowToLogical(engine->render, wx, wy, &lx, &ly);
 
-    *mx = _mx;
-    *my = _my;
+    *mx = (int)lx;
+    *my = (int)ly;
 }
 
 int randInt(const int min, const int max) {

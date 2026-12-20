@@ -69,6 +69,12 @@ target_link_libraries(
     libopenmpt
 )
 
+# on-screen touch controls (Android, or -DZUMA_TOUCH_CONTROLS=ON to test on desktop)
+option(ZUMA_TOUCH_CONTROLS "Touch aiming + FIRE/SWAP buttons" OFF)
+if(ANDROID OR ZUMA_TOUCH_CONTROLS)
+    target_compile_definitions(ZumaHD PRIVATE ZUMA_TOUCH_CONTROLS)
+endif()
+
 # miniaudio: no device (SDL plays the sound), no encoders/generators
 target_compile_definitions(
     ZumaHD PRIVATE
