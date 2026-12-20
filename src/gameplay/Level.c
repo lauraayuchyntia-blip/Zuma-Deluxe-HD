@@ -1,3 +1,4 @@
+#include "platform/Platform.h"
 #include "Level.h"
 #include "SDL_stdinc.h"
 
@@ -246,7 +247,7 @@ int LevelMgr_LoadLevels(LevelMgr *levelMgr, const char* fileName) {
     int done;
 
     char path[256];
-    char* basePath = SDL_GetBasePath();
+    char* basePath = Platform_BasePath();
     sprintf(path, "%s%s/%s", basePath, PATH_LEVEL, fileName);
     SDL_free(basePath);
 
@@ -402,7 +403,7 @@ int Level_Load(LevelMgr *levelMgr, Engine *engine, Level* level) {
 
     char path[256];
 
-    char* basePath = SDL_GetBasePath();
+    char* basePath = Platform_BasePath();
 
     sprintf(
         path, 

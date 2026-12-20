@@ -1,3 +1,4 @@
+#include "../platform/Platform.h"
 #include "Engine.h"
 #include "SDL_log.h"
 #include "SDL_pixels.h"
@@ -105,7 +106,11 @@ int Engine_CreateWindow(Engine *engine, const char* cap, int w, int h) {
         cap,
         SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
         w, h,
+#ifdef __ANDROID__
+        SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN
+#else
         SDL_WINDOW_OPENGL
+#endif
     );
 
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "2");
@@ -176,7 +181,7 @@ int Engine_TexturesLoad(Engine *engine, const char** files, int n) {
         return 0;
     }
 
-    char* basePath = SDL_GetBasePath();
+    char* basePath = Platform_BasePath();
 
     char path[256];
     for (int i = 0; i < n; i++) {
@@ -227,7 +232,7 @@ Font* Engine_FontLoad(Engine *engine, const char* fileName) {
 
     char path[256];
 
-    char* basePath = SDL_GetBasePath();
+    char* basePath = Platform_BasePath();
 
     sprintf(path, "%s%s/%s.png", basePath, FONT_FOLDER, fileName);
     font->texture = Engine_TextureLoad(engine, path);
@@ -566,7 +571,7 @@ void Engine_DrawTextExtScale(Engine *engine, const char* str, int fontID, float 
 // ==== Sound And Music ==== //
 
 static void Engine_GetContentFolder(char* out, size_t outSize, const char* folder) {
-    char* basePath = SDL_GetBasePath();
+    char* basePath = Platform_BasePath();
     SDL_snprintf(out, outSize, "%s%s", basePath ? basePath : "", folder);
     SDL_free(basePath);
 }

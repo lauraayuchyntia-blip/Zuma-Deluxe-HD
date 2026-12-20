@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 4.0...4.4)
+cmake_minimum_required(VERSION 3.25...4.4)
 project(
     ZumaHD
     LANGUAGES C CXX
@@ -14,6 +14,11 @@ set(EXPAT_BUILD_TOOLS OFF)
 
 # deps sdl
 add_subdirectory(thirdparty/expat/expat)
+if(ANDROID)
+    set(SDL_SHARED ON CACHE BOOL "" FORCE)
+    set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+    set(SDL_TEST OFF CACHE BOOL "" FORCE)
+endif()
 add_subdirectory(thirdparty/sdl2)
 
 # deps ogg / vorbis 
@@ -38,11 +43,13 @@ FILE(GLOB_RECURSE SOURCES RELATIVE ${PROJECT_SOURCE_DIR} "src/*.c")
 
 set(MINIAUDIO_LIBVORBIS_DIR "${PROJECT_SOURCE_DIR}/thirdparty/miniaudio/extras/decoders/libvorbis")
 
-add_executable(
-    ZumaHD
-    ${SOURCES}
-    "${MINIAUDIO_LIBVORBIS_DIR}/miniaudio_libvorbis.c"
-)
+if(ANDROID)
+    # SDLActivity loads libmain.so and calls SDL_main()
+    add_library(ZumaHD SHARED ${SOURCES} "${MINIAUDIO_LIBVORBIS_DIR}/miniaudio_libvorbis.c")
+    set_target_properties(ZumaHD PROPERTIES OUTPUT_NAME main)
+else()
+    add_executable(ZumaHD ${SOURCES} "${MINIAUDIO_LIBVORBIS_DIR}/miniaudio_libvorbis.c")
+endif()
 
 target_include_directories(
     ZumaHD PUBLIC
@@ -76,11 +83,13 @@ if(UNIX AND NOT APPLE)
     target_link_libraries(ZumaHD PRIVATE Threads::Threads m ${CMAKE_DL_LIBS})
 endif()
 
-# copy assets
+# copy assets (on Android they ship inside the APK instead)
+if(NOT ANDROID)
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
     ${CMAKE_CURRENT_SOURCE_DIR}/content
     $<TARGET_FILE_DIR:${PROJECT_NAME}>)
+endif()
 
 # SDL2 links with /NODEFAULTLIB, so MSVC /RTC checks must be off (CMP0184 moved them out of CMAKE_C_FLAGS_DEBUG)
 set_target_properties(SDL2 PROPERTIES MSVC_RUNTIME_CHECKS "")

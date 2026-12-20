@@ -1,3 +1,4 @@
+#include "platform/Platform.h"
 #include "Application.h"
 
 #include "global/Consts.h"
@@ -54,7 +55,7 @@ static int ApplicationZuma_LoadResources(LevelMgr *levelMgr, Engine *engine) {
 }
 
 static int ApplicationZuma_ShowStartupImage(Engine *engine) {
-  char *basePath = SDL_GetBasePath();
+  char *basePath = Platform_BasePath();
 
   char resPath[100];
   sprintf(resPath, "%simages/disclaimer.jpg", basePath);

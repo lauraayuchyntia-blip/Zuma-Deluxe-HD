@@ -11,3 +11,5 @@ Makefile
 
 build/
 .cache/
+# vendored libopenmpt needs its CMakeLists (was swallowed by *.txt)
+!thirdparty/libopenmpt/CMakeLists.txt
