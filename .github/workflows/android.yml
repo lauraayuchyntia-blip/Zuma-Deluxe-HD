@@ -36,7 +36,7 @@ jobs:
         working-directory: android
         run: |
           export ANDROID_NDK_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/ndk/27.2.12479018"
-          gradle --no-daemon assembleDebug -Pandroid.injected.build.abi=armeabi-v7a,arm64-v8a
+          gradle --no-daemon assembleDebug
           
       - name: Where did the APK go?
         if: always()
@@ -49,6 +49,14 @@ jobs:
           ls -l "$APK"
           unzip -l "$APK" | grep -E "\.so$|assets/" | head -30
           "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$APK" | grep -E "sdkVersion|native-code|package"
+
+      - name: Verify APK
+        if: always()
+        run: |
+          APK=$(find android/app/build/outputs -name '*.apk' | head -n 1)
+          echo "$APK"; ls -l "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$APK" | grep -E "sdkVersion|targetSdkVersion|native-code"
           
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
