@@ -799,3 +799,13 @@ void Game_DrawIntro(Engine *engine, Game* game) {
         WINDOW_WIDTH - 250, WINDOW_HEIGHT - 200);
     return;
 }
+
+bool Game_IsPlaying(const Game* game) {
+    return !game->isLosed && !game->isWon
+        && !game->dbMenu && !game->dbStats && !game->dbGameOver;
+}
+
+void Game_OpenMenu(Engine* engine, Game* game) {
+    if (!game->dbMenu && Game_IsPlaying(game))
+        game->dbMenu = DialogueBox_CreateMenu(engine);
+}

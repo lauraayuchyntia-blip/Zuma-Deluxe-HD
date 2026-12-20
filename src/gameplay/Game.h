@@ -90,4 +90,9 @@ void Game_DrawFinish(Engine*, Game*);
 
 void constrain(int*, int, int);
 
+/* true while the player is actually shooting (no win/lose screen, no dialogue open) */
+bool Game_IsPlaying(const Game* game);
+/* opens the in-game pause menu (same as clicking the HUD MENU button) */
+void Game_OpenMenu(Engine* engine, Game* game);
+
 #endif

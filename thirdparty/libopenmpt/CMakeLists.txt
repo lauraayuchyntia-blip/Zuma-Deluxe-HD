@@ -20,7 +20,10 @@ target_include_directories(libopenmpt PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/common"
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
-target_compile_definitions(libopenmpt PRIVATE LIBOPENMPT_BUILD MPT_BUILD_CMAKE)
+# zuma.mo3 stores its samples as Ogg Vorbis; without these the instruments are silent.
+target_compile_definitions(libopenmpt PRIVATE LIBOPENMPT_BUILD MPT_BUILD_CMAKE
+    MPT_WITH_OGG MPT_WITH_VORBIS MPT_WITH_VORBISFILE)
+target_link_libraries(libopenmpt PUBLIC vorbisfile vorbis ogg)
 if(NOT MSVC)
     target_compile_options(libopenmpt PRIVATE -w)
 endif()

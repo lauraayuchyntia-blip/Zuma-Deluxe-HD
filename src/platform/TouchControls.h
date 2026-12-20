@@ -14,7 +14,10 @@
 void TouchControls_SetActive(SDL_Renderer* r, bool active);
 bool TouchControls_IsActive(void);
 
-/* Feed every SDL event. Returns 0 (nothing), 1 (shoot) or 2 (swap), same codes as mouseClicked. */
+/* True for mouse events that SDL synthesised from a finger (must be ignored while active). */
+bool TouchControls_IsTouchMouseEvent(const SDL_Event* e);
+
+/* Feed every SDL event. Returns 0 (nothing), 1 (shoot), 2 (swap) or 3 (open HUD menu). */
 int  TouchControls_HandleEvent(const SDL_Event* e);
 
 /* Aim position in the game's 1280x720 logical coordinates. */

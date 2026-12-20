@@ -27,6 +27,7 @@ typedef struct {
 
   int inMenu;
   int mouseClicked;
+  int openMenuRequested;
 
   uint32_t frameStart;
   int frameTime;
@@ -81,8 +82,13 @@ static void ApplicationZuma_HandleEvents(App *app) {
   while (SDL_PollEvent(&e) != 0) {
 #ifdef ZUMA_TOUCH_CONTROLS
     {
+      if (TouchControls_IsActive() && TouchControls_IsTouchMouseEvent(&e))
+        continue; /* finger already handled by TouchControls */
       int tc = TouchControls_HandleEvent(&e);
-      if (tc) app->mouseClicked = tc;
+      if (tc == 3)
+        app->openMenuRequested = 1;
+      else if (tc)
+        app->mouseClicked = tc;
     }
 #endif
     switch (e.type) {
@@ -108,7 +114,11 @@ static void ApplicationZuma_Update(LevelMgr *levelMgr, Engine *engine, App *app)
   SDL_RenderClear(engine->render);
 
 #ifdef ZUMA_TOUCH_CONTROLS
-  TouchControls_SetActive(engine->render, !app->inMenu);
+  TouchControls_SetActive(engine->render, !app->inMenu && Game_IsPlaying(&app->game));
+  if (app->openMenuRequested) {
+    app->openMenuRequested = 0;
+    if (!app->inMenu) Game_OpenMenu(engine, &app->game);
+  }
 #endif
 
   if (app->inMenu) {
@@ -155,6 +165,8 @@ int ApplicationZuma_Start(void) {
   app.curDifficulty = 0;
   app.inMenu = 1;
   app.isRunning = true;
+  app.openMenuRequested = 0;
+  app.mouseClicked = 0;
 
   MenuMgr_Init(&app.menuMgr, &app.curLvl, &app.curDifficulty);
   MenuMgr_Set(&engine, &app.menuMgr, MR_MAIN);

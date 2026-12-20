@@ -9,6 +9,8 @@
 
 typedef struct { float x, y, r; } Btn;
 static const Btn BTN_FIRE = { LW - 130.0f, LH - 130.0f, 95.0f };
+/* HUD MENU button (top right), tapped directly */
+static const float MENU_X0 = 1110.0f, MENU_X1 = 1270.0f, MENU_Y0 = 0.0f, MENU_Y1 = 70.0f;
 static const Btn BTN_SWAP = { LW - 305.0f, LH -  90.0f, 60.0f };
 
 static SDL_Renderer* g_r = NULL;
@@ -47,6 +49,15 @@ void TouchControls_SetActive(SDL_Renderer* r, bool active) {
 
 bool TouchControls_IsActive(void) { return g_active; }
 
+bool TouchControls_IsTouchMouseEvent(const SDL_Event* e) {
+    switch (e->type) {
+    case SDL_MOUSEMOTION:     return e->motion.which == SDL_TOUCH_MOUSEID;
+    case SDL_MOUSEBUTTONDOWN:
+    case SDL_MOUSEBUTTONUP:   return e->button.which == SDL_TOUCH_MOUSEID;
+    default:                  return false;
+    }
+}
+
 int TouchControls_HandleEvent(const SDL_Event* e) {
     if (!g_active) return 0;
     float lx, ly;
@@ -56,6 +67,7 @@ int TouchControls_HandleEvent(const SDL_Event* e) {
         if (!ToLogical(&e->tfinger, &lx, &ly)) return 0;
         if (InBtn(&BTN_FIRE, lx, ly)) return 1;
         if (InBtn(&BTN_SWAP, lx, ly)) return 2;
+        if (lx >= MENU_X0 && lx <= MENU_X1 && ly >= MENU_Y0 && ly <= MENU_Y1) return 3;
         if (!g_aimDown) {
             g_aimDown = true; g_aimId = e->tfinger.fingerId;
             g_lastX = lx; g_lastY = ly; g_travel = 0; g_t0 = SDL_GetTicks();
