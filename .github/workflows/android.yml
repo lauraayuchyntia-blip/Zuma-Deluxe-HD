@@ -42,6 +42,14 @@ jobs:
         if: always()
         run: find . -name '*.apk' -not -path './thirdparty/*'
 
+      - name: Inspect APK
+        if: always()
+        run: |
+          APK=$(find android -name '*.apk' | head -n 1)
+          ls -l "$APK"
+          unzip -l "$APK" | grep -E "\.so$|assets/" | head -30
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$APK" | grep -E "sdkVersion|native-code|package"
+          
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
