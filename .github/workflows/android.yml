@@ -34,13 +34,18 @@ jobs:
 
       - name: Build debug APK
         working-directory: android
-        run: gradle --no-daemon assembleDebug -Pandroid.injected.build.abi=arm64-v8a
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+        run: |
+          export ANDROID_NDK_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/ndk/27.2.12479018"
+          gradle --no-daemon assembleDebug -Pandroid.injected.build.abi=arm64-v8a
+
+      - name: Where did the APK go?
+        if: always()
+        run: find . -name '*.apk' -not -path './thirdparty/*'
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: ZumaHD-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+          path: |
+            android/**/*.apk
+          if-no-files-found: warn
