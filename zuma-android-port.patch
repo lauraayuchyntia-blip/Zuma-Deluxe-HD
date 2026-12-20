@@ -1,0 +1,464 @@
+diff --git a/.github/workflows/android.yml b/.github/workflows/android.yml
+new file mode 100644
+index 0000000..e8bd43b
+--- /dev/null
++++ b/.github/workflows/android.yml
+@@ -0,0 +1,23 @@
++name: Android APK
++on: [push, workflow_dispatch]
++jobs:
++  apk:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++        with: { submodules: recursive }
++      - uses: actions/setup-java@v4
++        with: { distribution: temurin, java-version: 17 }
++      - uses: android-actions/setup-android@v3
++      - name: Install NDK + CMake
++        run: sdkmanager "ndk;27.2.12479018" "cmake;3.31.6" "platforms;android-35" "build-tools;35.0.0"
++      - uses: gradle/actions/setup-gradle@v4
++        with: { gradle-version: "8.9" }
++      - name: Build debug APK
++        working-directory: android
++        run: gradle --no-daemon assembleDebug
++        env: { ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/27.2.12479018 }
++      - uses: actions/upload-artifact@v4
++        with:
++          name: ZumaHD-debug-apk
++          path: android/app/build/outputs/apk/debug/*.apk
+diff --git a/.gitignore b/.gitignore
+index 76ee792..1fdf2ba 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -10,4 +10,6 @@ compile.bat
+ Makefile
+ 
+ build/
+-.cache/
+\ No newline at end of file
++.cache/
++# vendored libopenmpt needs its CMakeLists (was swallowed by *.txt)
++!thirdparty/libopenmpt/CMakeLists.txt
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 1a966e8..2f369d3 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1,4 +1,4 @@
+-cmake_minimum_required(VERSION 4.0...4.4)
++cmake_minimum_required(VERSION 3.25...4.4)
+ project(
+     ZumaHD
+     LANGUAGES C CXX
+@@ -14,6 +14,11 @@ set(EXPAT_BUILD_TOOLS OFF)
+ 
+ # deps sdl
+ add_subdirectory(thirdparty/expat/expat)
++if(ANDROID)
++    set(SDL_SHARED ON CACHE BOOL "" FORCE)
++    set(SDL_STATIC OFF CACHE BOOL "" FORCE)
++    set(SDL_TEST OFF CACHE BOOL "" FORCE)
++endif()
+ add_subdirectory(thirdparty/sdl2)
+ 
+ # deps ogg / vorbis 
+@@ -38,11 +43,13 @@ FILE(GLOB_RECURSE SOURCES RELATIVE ${PROJECT_SOURCE_DIR} "src/*.c")
+ 
+ set(MINIAUDIO_LIBVORBIS_DIR "${PROJECT_SOURCE_DIR}/thirdparty/miniaudio/extras/decoders/libvorbis")
+ 
+-add_executable(
+-    ZumaHD
+-    ${SOURCES}
+-    "${MINIAUDIO_LIBVORBIS_DIR}/miniaudio_libvorbis.c"
+-)
++if(ANDROID)
++    # SDLActivity loads libmain.so and calls SDL_main()
++    add_library(ZumaHD SHARED ${SOURCES} "${MINIAUDIO_LIBVORBIS_DIR}/miniaudio_libvorbis.c")
++    set_target_properties(ZumaHD PROPERTIES OUTPUT_NAME main)
++else()
++    add_executable(ZumaHD ${SOURCES} "${MINIAUDIO_LIBVORBIS_DIR}/miniaudio_libvorbis.c")
++endif()
+ 
+ target_include_directories(
+     ZumaHD PUBLIC
+@@ -76,11 +83,13 @@ if(UNIX AND NOT APPLE)
+     target_link_libraries(ZumaHD PRIVATE Threads::Threads m ${CMAKE_DL_LIBS})
+ endif()
+ 
+-# copy assets
++# copy assets (on Android they ship inside the APK instead)
++if(NOT ANDROID)
+ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+     COMMAND ${CMAKE_COMMAND} -E copy_directory
+     ${CMAKE_CURRENT_SOURCE_DIR}/content
+     $<TARGET_FILE_DIR:${PROJECT_NAME}>)
++endif()
+ 
+ # SDL2 links with /NODEFAULTLIB, so MSVC /RTC checks must be off (CMP0184 moved them out of CMAKE_C_FLAGS_DEBUG)
+ set_target_properties(SDL2 PROPERTIES MSVC_RUNTIME_CHECKS "")
+diff --git a/android/app/build.gradle b/android/app/build.gradle
+new file mode 100644
+index 0000000..01be6f2
+--- /dev/null
++++ b/android/app/build.gradle
+@@ -0,0 +1,34 @@
++plugins { id 'com.android.application' }
++
++android {
++    namespace "com.galaxyshad.zumahd"
++    compileSdk 35
++
++    defaultConfig {
++        applicationId "com.galaxyshad.zumahd"
++        minSdk 21
++        targetSdk 35
++        versionCode 1
++        versionName "0.1.0"
++        externalNativeBuild {
++            cmake {
++                arguments "-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release"
++                abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
++            }
++        }
++    }
++    externalNativeBuild {
++        cmake {
++            path "../../CMakeLists.txt"
++            version "3.31.6"
++        }
++    }
++    sourceSets.main {
++        // SDL's own Java glue (SDLActivity etc.), straight from the submodule
++        java.srcDirs += ["../../thirdparty/sdl2/android-project/app/src/main/java"]
++        // game data from the repo goes into the APK assets
++        assets.srcDirs = ["../../content"]
++    }
++    buildTypes { release { minifyEnabled false } }
++    lint { abortOnError false }
++}
+diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
+new file mode 100644
+index 0000000..2f551de
+--- /dev/null
++++ b/android/app/src/main/AndroidManifest.xml
+@@ -0,0 +1,22 @@
++<?xml version="1.0" encoding="utf-8"?>
++<manifest xmlns:android="http://schemas.android.com/apk/res/android">
++    <uses-feature android:glEsVersion="0x00020000" android:required="true" />
++    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
++    <application
++        android:label="Zuma HD"
++        android:allowBackup="true"
++        android:hardwareAccelerated="true"
++        android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
++        <activity
++            android:name=".ZumaActivity"
++            android:exported="true"
++            android:screenOrientation="sensorLandscape"
++            android:launchMode="singleInstance"
++            android:configChanges="keyboardHidden|keyboard|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|navigation">
++            <intent-filter>
++                <action android:name="android.intent.action.MAIN" />
++                <category android:name="android.intent.category.LAUNCHER" />
++            </intent-filter>
++        </activity>
++    </application>
++</manifest>
+diff --git a/android/app/src/main/java/com/galaxyshad/zumahd/BuildInfo.java b/android/app/src/main/java/com/galaxyshad/zumahd/BuildInfo.java
+new file mode 100644
+index 0000000..a3258bc
+--- /dev/null
++++ b/android/app/src/main/java/com/galaxyshad/zumahd/BuildInfo.java
+@@ -0,0 +1,13 @@
++package com.galaxyshad.zumahd;
++
++import android.content.Context;
++import android.content.pm.PackageInfo;
++
++final class BuildInfo {
++    static long versionCode(Context c) {
++        try {
++            PackageInfo p = c.getPackageManager().getPackageInfo(c.getPackageName(), 0);
++            return p.getLongVersionCode();
++        } catch (Exception e) { return 0; }
++    }
++}
+diff --git a/android/app/src/main/java/com/galaxyshad/zumahd/ZumaActivity.java b/android/app/src/main/java/com/galaxyshad/zumahd/ZumaActivity.java
+new file mode 100644
+index 0000000..146df9d
+--- /dev/null
++++ b/android/app/src/main/java/com/galaxyshad/zumahd/ZumaActivity.java
+@@ -0,0 +1,56 @@
++package com.galaxyshad.zumahd;
++
++import android.content.res.AssetManager;
++import android.os.Bundle;
++import org.libsdl.app.SDLActivity;
++
++import java.io.File;
++import java.io.FileOutputStream;
++import java.io.IOException;
++import java.io.InputStream;
++import java.io.OutputStream;
++
++/** SDLActivity that first unpacks the APK assets (game `content`) to internal storage,
++ *  because the C code reads them with plain fopen(). settings/progress files live there too. */
++public class ZumaActivity extends SDLActivity {
++    private static final String[] ROOTS = {"fonts", "images", "levels", "music", "sounds"};
++
++    @Override
++    protected String[] getLibraries() {
++        return new String[] { "SDL2", "main" };
++    }
++
++    @Override
++    protected void onCreate(Bundle savedInstanceState) {
++        try {
++            extractAssetsIfNeeded();
++        } catch (IOException e) {
++            throw new RuntimeException("Failed to unpack game assets", e);
++        }
++        super.onCreate(savedInstanceState);
++    }
++
++    private void extractAssetsIfNeeded() throws IOException {
++        File dst = getFilesDir();
++        File marker = new File(dst, ".assets_v" + BuildInfo.versionCode(this));
++        if (marker.exists()) return;
++        AssetManager am = getAssets();
++        for (String root : ROOTS) copyTree(am, root, new File(dst, root));
++        marker.createNewFile();
++    }
++
++    private void copyTree(AssetManager am, String src, File dst) throws IOException {
++        String[] kids = am.list(src);
++        if (kids != null && kids.length > 0) {
++            dst.mkdirs();
++            for (String k : kids) copyTree(am, src + "/" + k, new File(dst, k));
++            return;
++        }
++        dst.getParentFile().mkdirs();
++        try (InputStream in = am.open(src); OutputStream out = new FileOutputStream(dst)) {
++            byte[] buf = new byte[1 << 16];
++            int n;
++            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
++        }
++    }
++}
+diff --git a/android/build.gradle b/android/build.gradle
+new file mode 100644
+index 0000000..e5ce0d9
+--- /dev/null
++++ b/android/build.gradle
+@@ -0,0 +1 @@
++plugins { id 'com.android.application' version '8.7.3' apply false }
+diff --git a/android/gradle.properties b/android/gradle.properties
+new file mode 100644
+index 0000000..bb309b0
+--- /dev/null
++++ b/android/gradle.properties
+@@ -0,0 +1,2 @@
++org.gradle.jvmargs=-Xmx3g
++android.useAndroidX=false
+diff --git a/android/settings.gradle b/android/settings.gradle
+new file mode 100644
+index 0000000..cfd1a34
+--- /dev/null
++++ b/android/settings.gradle
+@@ -0,0 +1,4 @@
++pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
++dependencyResolutionManagement { repositories { google(); mavenCentral() } }
++rootProject.name = "ZumaHD"
++include ':app'
+diff --git a/src/Application.c b/src/Application.c
+index b7153c3..ba08a1d 100644
+--- a/src/Application.c
++++ b/src/Application.c
+@@ -1,3 +1,4 @@
++#include "platform/Platform.h"
+ #include "Application.h"
+ 
+ #include "global/Consts.h"
+@@ -54,7 +55,7 @@ static int ApplicationZuma_LoadResources(LevelMgr *levelMgr, Engine *engine) {
+ }
+ 
+ static int ApplicationZuma_ShowStartupImage(Engine *engine) {
+-  char *basePath = SDL_GetBasePath();
++  char *basePath = Platform_BasePath();
+ 
+   char resPath[100];
+   sprintf(resPath, "%simages/disclaimer.jpg", basePath);
+diff --git a/src/gameplay/Level.c b/src/gameplay/Level.c
+index a50031d..4c05435 100644
+--- a/src/gameplay/Level.c
++++ b/src/gameplay/Level.c
+@@ -1,3 +1,4 @@
++#include "platform/Platform.h"
+ #include "Level.h"
+ #include "SDL_stdinc.h"
+ 
+@@ -246,7 +247,7 @@ int LevelMgr_LoadLevels(LevelMgr *levelMgr, const char* fileName) {
+     int done;
+ 
+     char path[256];
+-    char* basePath = SDL_GetBasePath();
++    char* basePath = Platform_BasePath();
+     sprintf(path, "%s%s/%s", basePath, PATH_LEVEL, fileName);
+     SDL_free(basePath);
+ 
+@@ -402,7 +403,7 @@ int Level_Load(LevelMgr *levelMgr, Engine *engine, Level* level) {
+ 
+     char path[256];
+ 
+-    char* basePath = SDL_GetBasePath();
++    char* basePath = Platform_BasePath();
+ 
+     sprintf(
+         path, 
+diff --git a/src/global/Engine.c b/src/global/Engine.c
+index fafc6df..d5199ab 100644
+--- a/src/global/Engine.c
++++ b/src/global/Engine.c
+@@ -1,3 +1,4 @@
++#include "../platform/Platform.h"
+ #include "Engine.h"
+ #include "SDL_log.h"
+ #include "SDL_pixels.h"
+@@ -105,7 +106,11 @@ int Engine_CreateWindow(Engine *engine, const char* cap, int w, int h) {
+         cap,
+         SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
+         w, h,
++#ifdef __ANDROID__
++        SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN
++#else
+         SDL_WINDOW_OPENGL
++#endif
+     );
+ 
+     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "2");
+@@ -176,7 +181,7 @@ int Engine_TexturesLoad(Engine *engine, const char** files, int n) {
+         return 0;
+     }
+ 
+-    char* basePath = SDL_GetBasePath();
++    char* basePath = Platform_BasePath();
+ 
+     char path[256];
+     for (int i = 0; i < n; i++) {
+@@ -227,7 +232,7 @@ Font* Engine_FontLoad(Engine *engine, const char* fileName) {
+ 
+     char path[256];
+ 
+-    char* basePath = SDL_GetBasePath();
++    char* basePath = Platform_BasePath();
+ 
+     sprintf(path, "%s%s/%s.png", basePath, FONT_FOLDER, fileName);
+     font->texture = Engine_TextureLoad(engine, path);
+@@ -566,7 +571,7 @@ void Engine_DrawTextExtScale(Engine *engine, const char* str, int fontID, float
+ // ==== Sound And Music ==== //
+ 
+ static void Engine_GetContentFolder(char* out, size_t outSize, const char* folder) {
+-    char* basePath = SDL_GetBasePath();
++    char* basePath = Platform_BasePath();
+     SDL_snprintf(out, outSize, "%s%s", basePath ? basePath : "", folder);
+     SDL_free(basePath);
+ }
+diff --git a/src/main.c b/src/main.c
+index 6a8476a..5b0be09 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -1,5 +1,9 @@
++#include <SDL.h> /* maps main -> SDL_main (needed on Android) */
+ #include "Application.h"
++#include "platform/Platform.h"
+ 
+-int main(int argc, char ** args) { 
++int main(int argc, char ** args) {
++    (void)argc; (void)args;
++    Platform_Init();
+     return ApplicationZuma_Start();
+-}
+\ No newline at end of file
++}
+diff --git a/src/platform/Platform.c b/src/platform/Platform.c
+new file mode 100644
+index 0000000..62376a9
+--- /dev/null
++++ b/src/platform/Platform.c
+@@ -0,0 +1,26 @@
++#include "Platform.h"
++#include <SDL.h>
++
++#ifdef __ANDROID__
++#include <unistd.h>
++
++char* Platform_BasePath(void) {
++    const char* dir = SDL_AndroidGetInternalStoragePath();
++    if (!dir) return SDL_strdup("./");
++    size_t n = SDL_strlen(dir) + 2;
++    char* out = SDL_malloc(n);
++    SDL_snprintf(out, n, "%s/", dir);
++    return out;
++}
++
++void Platform_Init(void) {
++    const char* dir = SDL_AndroidGetInternalStoragePath();
++    if (dir) chdir(dir);
++}
++#else
++char* Platform_BasePath(void) {
++    char* p = SDL_GetBasePath();
++    return p ? p : SDL_strdup("./");
++}
++void Platform_Init(void) {}
++#endif
+diff --git a/src/platform/Platform.h b/src/platform/Platform.h
+new file mode 100644
+index 0000000..cccc21c
+--- /dev/null
++++ b/src/platform/Platform.h
+@@ -0,0 +1,12 @@
++#ifndef ZUMA_PLATFORM_H
++#define ZUMA_PLATFORM_H
++
++/* Returns a malloc'd (SDL_free-able) directory path with trailing separator
++ * where the game's `content` files live. On Android this is the app's
++ * internal storage, where ZumaActivity extracts the APK assets on first run. */
++char* Platform_BasePath(void);
++
++/* Call once at startup: makes settings.txt / progress.bin land in a writable dir. */
++void Platform_Init(void);
++
++#endif
+diff --git a/thirdparty/libopenmpt/CMakeLists.txt b/thirdparty/libopenmpt/CMakeLists.txt
+new file mode 100644
+index 0000000..bf14e95
+--- /dev/null
++++ b/thirdparty/libopenmpt/CMakeLists.txt
+@@ -0,0 +1,26 @@
++# Minimal CMake build for the vendored libopenmpt sources (no external deps).
++# NOTE: upstream .gitignore has "*.txt", so this file was never committed.
++cmake_minimum_required(VERSION 3.10)
++project(libopenmpt_vendored LANGUAGES C CXX)
++
++file(GLOB_RECURSE OPENMPT_SOURCES CONFIGURE_DEPENDS
++    "${CMAKE_CURRENT_SOURCE_DIR}/common/*.cpp"
++    "${CMAKE_CURRENT_SOURCE_DIR}/soundlib/*.cpp"
++    "${CMAKE_CURRENT_SOURCE_DIR}/sounddsp/*.cpp"
++    "${CMAKE_CURRENT_SOURCE_DIR}/libopenmpt/*.cpp"
++    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
++)
++# test sources
++list(FILTER OPENMPT_SOURCES EXCLUDE REGEX "/tests?/")
++
++add_library(libopenmpt STATIC ${OPENMPT_SOURCES})
++set_target_properties(libopenmpt PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON POSITION_INDEPENDENT_CODE ON)
++target_include_directories(libopenmpt PUBLIC
++    "${CMAKE_CURRENT_SOURCE_DIR}"
++    "${CMAKE_CURRENT_SOURCE_DIR}/common"
++    "${CMAKE_CURRENT_SOURCE_DIR}/src"
++)
++target_compile_definitions(libopenmpt PRIVATE LIBOPENMPT_BUILD MPT_BUILD_CMAKE)
++if(NOT MSVC)
++    target_compile_options(libopenmpt PRIVATE -w)
++endif()
