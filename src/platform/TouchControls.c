@@ -15,7 +15,7 @@ static const Btn BTN_SWAP = { LW - 305.0f, LH -  90.0f, 60.0f };
 
 static SDL_Renderer* g_r = NULL;
 static bool g_active = false;
-static float g_vx = LW / 2, g_vy = LH / 2;
+static float g_vx = LW / 2, g_vy = LH * 0.25f; /* start above the frog, not on it */
 
 static bool g_aimDown = false;
 static SDL_FingerID g_aimId = 0;
@@ -43,7 +43,7 @@ void TouchControls_SetActive(SDL_Renderer* r, bool active) {
     if (active == g_active) return;
     g_active = active;
     g_aimDown = false;
-    if (active) g_vx = LW / 2, g_vy = LH / 2;
+    if (active) g_vx = LW / 2, g_vy = LH * 0.25f;
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, active ? "0" : "1");
 }
 

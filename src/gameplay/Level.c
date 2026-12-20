@@ -468,11 +468,14 @@ int Level_Load(LevelMgr *levelMgr, Engine *engine, Level* level) {
 
     int i;
     for (i = 0; i < level->spiralLen; i++) {
-        char t1, t2, x, y;
-        fread(&t1, 1, 1, file);
-        fread(&t2, 1, 1, file);
-        fread(&x, 1, 1, file);
-        fread(&y, 1, 1, file);
+        /* dx/dy are SIGNED bytes. Plain `char` is unsigned on ARM (Android), which
+         * turned every negative step into a huge positive one. */
+        signed char t1, t2, x, y;
+        if (fread(&t1, 1, 1, file) != 1 || fread(&t2, 1, 1, file) != 1 ||
+            fread(&x, 1, 1, file) != 1 || fread(&y, 1, 1, file) != 1) {
+            level->spiralLen = i;
+            break;
+        }
 
         level->spiral[i].t1 = t1;
         level->spiral[i].t2 = t2;

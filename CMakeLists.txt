@@ -71,6 +71,10 @@ target_link_libraries(
 
 # on-screen touch controls (Android, or -DZUMA_TOUCH_CONTROLS=ON to test on desktop)
 option(ZUMA_TOUCH_CONTROLS "Touch aiming + FIRE/SWAP buttons" OFF)
+if(ANDROID)
+    # the original code assumes x86 semantics: plain `char` is signed
+    target_compile_options(ZumaHD PRIVATE -fsigned-char)
+endif()
 if(ANDROID OR ZUMA_TOUCH_CONTROLS)
     target_compile_definitions(ZumaHD PRIVATE ZUMA_TOUCH_CONTROLS)
 endif()
